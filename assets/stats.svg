@@ -20,7 +20,7 @@
 
   <rect x="330" y="55" width="1.5" height="55" fill="#21262D"/>
 
-  <text x="415" y="82" text-anchor="middle" font-size="30" fill="#E6EDF3" filter="url(#sglow)">7</text>
+  <text x="415" y="82" text-anchor="middle" font-size="30" fill="#E6EDF3" filter="url(#sglow)">9</text>
   <text x="415" y="106" text-anchor="middle" font-size="12" fill="#8B949E">public repos</text>
 
   <rect x="500" y="55" width="1.5" height="55" fill="#21262D"/>
