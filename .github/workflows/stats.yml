@@ -4,7 +4,11 @@ on:
   workflow_dispatch: {}     # manual run button / `gh workflow run`
   push:
     branches: [main]
-    paths: ["scripts/gen_stats.py", ".github/workflows/stats.yml"]
+    paths:
+      - scripts/gen_stats.py
+      - scripts/readme_art.py
+      - scripts/fonts/**
+      - .github/workflows/stats.yml
 
 permissions:
   contents: write
@@ -21,6 +25,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      # The numbers are set in the site's own type, so the generator needs the
+      # font and a way to read woff2 (brotli) to turn it into outlines.
+      - run: pip install --quiet fonttools brotli
       - run: python scripts/gen_stats.py
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

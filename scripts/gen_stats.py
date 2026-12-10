@@ -1,83 +1,94 @@
 #!/usr/bin/env python3
-"""gen_stats.py — regenerate assets/stats.svg with live numbers from the GitHub API.
-Runs in GitHub Actions (GITHUB_TOKEN available) or locally."""
+"""Regenerate ``assets/stats.svg`` with live numbers from the GitHub API.
+
+Runs in GitHub Actions (``GITHUB_TOKEN`` in the environment), or locally:
+
+    GITHUB_TOKEN=ghp_... python scripts/gen_stats.py
+
+The card is drawn with the same kit as the rest of the artwork, so the numbers
+land in the site's type and the site's palette.
+"""
+
+from __future__ import annotations
+
 import json
 import os
-import sys
 import urllib.request
+
+import readme_art as art
 
 USER = "LucioDev404"
 TOKEN = os.environ.get("GITHUB_TOKEN", "")
-HDRS = {"Accept": "application/vnd.github+json"}
-if TOKEN:
-    HDRS["Authorization"] = f"Bearer {TOKEN}"
 
-def get(url):
-    req = urllib.request.Request(url, headers=HDRS)
-    return json.load(urllib.request.urlopen(req, timeout=30))
+HEADERS = {
+    "Accept": "application/vnd.github+json",
+    "User-Agent": f"{USER}-profile-stats",
+}
+if TOKEN:
+    HEADERS["Authorization"] = f"Bearer {TOKEN}"
+
+
+def get(url: str):
+    request = urllib.request.Request(url, headers=HEADERS)
+    with urllib.request.urlopen(request, timeout=30) as response:
+        return json.load(response)
+
 
 user = get(f"https://api.github.com/users/{USER}")
-repos_n = user["public_repos"]
+repos = user["public_repos"]
 followers = user["followers"]
-created = user.get("created", "2023")[:4]
 
-# total commits across public repos (commit search)
 try:
     commits = get(f"https://api.github.com/search/commits?q=author:{USER}+is:public&per_page=1")["total_count"]
-except Exception:
+except Exception:  # the search API is the one call that regularly refuses
     commits = 0
-commits_s = f"{commits}+" if commits >= 100 else str(commits)
 
-# total stars across own (non-fork) public repos
-try:
-    stars = 0
-    page = 1
-    while True:
-        batch = get(f"https://api.github.com/users/{USER}/repos?per_page=100&page={page}")
-        stars += sum(r["stargazers_count"] for r in batch if not r["fork"])
-        if len(batch) < 100:
-            break
-        page += 1
-except Exception:
-    stars = 0
+stars = 0
+page = 1
+while True:
+    batch = get(f"https://api.github.com/users/{USER}/repos?per_page=100&page={page}")
+    stars += sum(repo["stargazers_count"] for repo in batch if not repo["fork"])
+    if len(batch) < 100:
+        break
+    page += 1
 
-svg = f'''<svg xmlns="http://www.w3.org/2000/svg" width="830" height="130" viewBox="0 0 830 130" font-family="ui-monospace, 'Cascadia Code', 'SF Mono', Menlo, Consolas, monospace">
-  <defs>
-    <linearGradient id="sbar" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#58A6FF"/>
-      <stop offset="1" stop-color="#BC8CFF"/>
-    </linearGradient>
-    <filter id="sglow" x="-30%" y="-30%" width="160%" height="160%">
-      <feGaussianBlur stdDeviation="2.5" result="b"/>
-      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
-    </filter>
-  </defs>
+face = art.Face()
 
-  <rect x="1" y="1" width="828" height="128" rx="12" fill="#0D1117" stroke="#21262D"/>
-  <rect x="1" y="1" width="828" height="3" rx="2" fill="url(#sbar)"/>
+WIDTH, HEIGHT = 880, 176
+MARGIN = 56
+CELL = (WIDTH - 2 * MARGIN) / 4
 
-  <text x="415" y="34" text-anchor="middle" font-size="13" fill="#58A6FF" letter-spacing="4">STATS</text>
+cells = [
+    (f"{commits}+" if commits else "0", "PUBLIC COMMITS"),
+    (str(repos), "PUBLIC REPOS"),
+    (str(stars), "STARS EARNED"),
+    (str(followers), "FOLLOWERS"),
+]
 
-  <text x="185" y="82" text-anchor="middle" font-size="30" fill="#E6EDF3" filter="url(#sglow)">{commits_s}<tspan fill="#58A6FF">+</tspan></text>
-  <text x="185" y="106" text-anchor="middle" font-size="12" fill="#8B949E">public commits</text>
+body = [
+    f'<rect x="0.5" y="0.5" width="{WIDTH - 1}" height="{HEIGHT - 1}" rx="18" fill="{art.CANVAS}"/>',
+    '<defs>'
+    '<linearGradient id="edge" x1="0" y1="0" x2="1" y2="0">'
+    f'<stop offset="0" stop-color="{art.ACCENT}" stop-opacity="0"/>'
+    f'<stop offset="0.5" stop-color="{art.ACCENT}" stop-opacity="0.55"/>'
+    f'<stop offset="1" stop-color="{art.ACCENT}" stop-opacity="0"/>'
+    "</linearGradient>"
+    "</defs>",
+    f'<rect x="1" y="1" width="{WIDTH - 2}" height="2" fill="url(#edge)"/>',
+]
 
-  <rect x="330" y="55" width="1.5" height="55" fill="#21262D"/>
+for index, (value, label) in enumerate(cells):
+    cx = MARGIN + CELL / 2 + index * CELL
+    body.append(face.text(value, size=40, weight=600, x=cx, y=92, fill=art.INK, anchor="middle"))
+    body.append(face.text(label, size=10, weight=600, x=cx, y=124, fill=art.INK_FAINT,
+                          tracking=2.2, anchor="middle"))
+    if index:
+        body.append(f'<rect x="{MARGIN + index * CELL}" y="44" width="1" height="88" '
+                    f'fill="{art.INK}" fill-opacity="{art.RULE_SOFT}"/>')
 
-  <text x="415" y="82" text-anchor="middle" font-size="30" fill="#E6EDF3" filter="url(#sglow)">{repos_n}</text>
-  <text x="415" y="106" text-anchor="middle" font-size="12" fill="#8B949E">public repos</text>
+body.append(f'<rect x="0.5" y="0.5" width="{WIDTH - 1}" height="{HEIGHT - 1}" rx="18" fill="none" '
+            f'stroke="{art.INK}" stroke-opacity="{art.RULE}"/>')
 
-  <rect x="500" y="55" width="1.5" height="55" fill="#21262D"/>
-
-  <text x="585" y="82" text-anchor="middle" font-size="30" fill="#E6EDF3" filter="url(#sglow)">{stars}<tspan fill="#BC8CFF">&#9733;</tspan></text>
-  <text x="585" y="106" text-anchor="middle" font-size="12" fill="#8B949E">stars earned</text>
-
-  <rect x="668" y="55" width="1.5" height="55" fill="#21262D"/>
-
-  <text x="750" y="82" text-anchor="middle" font-size="30" fill="#28C840" filter="url(#sglow)">&#9679;</text>
-  <text x="750" y="106" text-anchor="middle" font-size="12" fill="#8B949E">active now</text>
-</svg>
-'''
-
-with open("assets/stats.svg", "w") as f:
-    f.write(svg)
-print(f"stats.svg regenerated: commits={commits} repos={repos_n} stars={stars} since={created}")
+art.write("stats.svg", art.document("".join(body), width=WIDTH, height=HEIGHT,
+                                    title="GitHub stats: commits, repositories, stars, followers"))
+print(f"stats.svg regenerated: commits={commits} repos={repos} stars={stars} followers={followers}")
